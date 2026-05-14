@@ -120,6 +120,7 @@ python Sys_imiteerija.py ANDMESTIKU_TEE/ANDMESTIKU_NIMI.csv
 Vastavad andmestikud leiad
 https://github.com/AlanErikKas/LT_26_Andmed/
 
+Imiteerimise järel uue imiteerimise sooritamiseks katkesta server.py töö (näiteks Ctrl+C) ja käivita see uuesti.
 
 ## Seadistus
 
