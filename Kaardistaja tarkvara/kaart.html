@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<!-- Käesolev kood on täielikus ulatuses genereeritud  Claude Sonnet 4.6 keelemudeli abil -->
+ <!-- Genereeritud koodis on sooritatud muudatusi küljenduses ja muutujate nimetustes  -->
+<html lang="et">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Saatjate kaart</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Barlow:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<style>
+  /* Monoliitne küljendus kasutatavatele elementidele */
+  :root {
+    --bg:      #0b0e14;
+    --panel:   #ffffff;
+    --border:  #000000;
+    --accent:  #000000;
+    --accent2: #ff4060;
+    --text:    #000000;
+    --dim:     #000000;
+    --green:   #0ee73d;
+    --mono:    'Share Tech Mono', monospace;
+    --sans:    'Barlow', sans-serif;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    display: flex; height: 100vh; overflow: hidden;
+    background: var(--bg); color: var(--text);
+    font-family: var(--sans);
+  }
+  #paneel {
+    width: 300px; min-width: 300px;
+    background: var(--panel);
+    border-right: 1px solid var(--border);
+    display: flex; flex-direction: column;
+    overflow: hidden;
+  }
+  #paneel-header {
+    padding: 16px;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  #paneel-header h1 {
+    font-family: var(--mono);
+    font-size: 20px;
+    color: var(--accent);
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    margin-bottom: 12px;
+  }
+  #ws-status {
+    display: inline-flex; align-items: center; gap: 6px;
+    font-family: var(--mono); font-size: 13px;
+    padding: 4px 10px; border-radius: 2px;
+    border: 1px solid;
+  }
+  .ws-ok  { color: var(--green);   border-color: var(--green);   background: rgba(0, 255, 21, 0.06); }
+  .ws-err { color: var(--accent2); border-color: var(--accent2); background: rgba(255,64,96,.06); }
+  .ws-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .ws-ok .ws-dot { animation: blink 1.4s infinite; }
+
+  #ak-blokk {
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  .blokk-pealkiri {
+    font-family: var(--mono); font-size: 13px; letter-spacing: 2px;
+    color: var(--dim); text-transform: uppercase; margin-bottom: 8px;
+  }
+  .ak-rida {
+    display: flex; justify-content: space-between;
+    font-family: var(--mono); font-size: 11px;
+    padding: 2px 0;
+  }
+  .ak-rida span:first-child { color: var(--dim); }
+  .ak-rida span:last-child  { color: var(--accent); }
+
+  #saatja-scroll {
+    flex: 1; overflow-y: auto; padding: 12px;
+  }
+  #saatja-scroll::-webkit-scrollbar { width: 4px; }
+  #saatja-scroll::-webkit-scrollbar-track { background: transparent; }
+  #saatja-scroll::-webkit-scrollbar-thumb { background: var(--border); border-radius: 2px; }
+
+  .saatja-kaart {
+    background: rgba(255,255,255,.02);
+    border: 1px solid var(--border);
+    border-radius: 4px;
+    padding: 10px 12px;
+    margin-bottom: 8px;
+    cursor: pointer;
+    transition: border-color .15s, background .15s;
+    position: relative;
+    overflow: hidden;
+  }
+  .saatja-kaart::before {
+    content: '';
+    position: absolute; left: 0; top: 0; bottom: 0;
+    width: 3px;
+    background: var(--saatja-värvus, var(--accent));
+  }
+  .saatja-kaart:hover {
+    border-color: var(--saatja-värvus, var(--accent));
+    background: rgba(255,255,255,.04);
+  }
+  .saatja-hrl {
+    font-family: var(--mono); font-size: 13px; font-weight: bold;
+    color: var(--saatja-värvus, var(--accent));
+    margin-bottom: 4px;
+  }
+  .saatja-meta  { font-size: 11px; color: var(--dim); margin-bottom: 4px; }
+  .saatja-stats { font-family: var(--mono); font-size: 10px; color: var(--text); line-height: 1.6; }
+  .saatja-tri {
+    margin-top: 6px; padding-top: 6px;
+    border-top: 1px solid var(--border);
+    font-family: var(--mono); font-size: 10px;
+    color: var(--green);
+  }
+  .saatja-olekuid {
+    position: absolute; top: 8px; right: 10px;
+    font-family: var(--mono); font-size: 13px;
+    color: var(--dim);
+  }
+
+  #kaart { flex: 1; }
+
+  .leaflet-popup-content-wrapper {
+    background: #ffffff !important;
+    border: 1px solid #1e2a3a !important;
+    border-radius: 4px !important;
+    box-shadow: 0 8px 32px rgba(0,0,0,.6) !important;
+    color: #c8d8e8 !important;
+    font-family: 'Barlow', sans-serif !important;
+  }
+  .leaflet-popup-tip { background: #0e1219 !important; }
+  .popup-sisu { min-width: 200px; }
+  .popup-hrl  { font-family: 'Share Tech Mono', monospace; font-size: 14px; font-weight: bold; margin-bottom: 4px; }
+  .popup-meta { font-size: 11px; color: #000000; margin-bottom: 10px; }
+  .popup-coords-blokk {
+    background: rgba(0,0,0,.3);
+    border: 1px solid #1e2a3a;
+    border-radius: 3px;
+    padding: 8px; margin-bottom: 10px;
+  }
+  .popup-coords-rida {
+    display: flex; justify-content: space-between;
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 11px; padding: 2px 0;
+  }
+  .popup-coords-rida span:first-child { color: #000000; }
+  .popup-coords-rida span:last-child  { color: #000000; }
+
+  @keyframes blink {
+    0%, 100% { opacity: 1; }
+    50%       { opacity: .3; }
+  }
+  .toggle-nupp {
+    flex: 1; padding: 5px 0;
+    background: transparent;
+    border: 1px solid var(--dim); color: var(--dim);
+    font-family: var(--mono); font-size: 10px; letter-spacing: 1px;
+    cursor: pointer; border-radius: 2px; transition: all .15s;
+  }
+  .toggle-nupp.active {
+    border-color: var(--accent); color: var(--accent);
+    background: var(--green);
+  }
+
+</style>
+</head>
+<body>
+<!-- Saatjate andmeid ja ühenduse seisu kuvav paneel vasakul lehe küljel -->
+<div id="paneel">
+  <div id="paneel-header">
+    <h1>Saatjate kaart</h1>
+    <div id="ws-status" class="ws-err">
+      <div class="ws-dot"></div>
+      <span>Ühendamata</span>
+    </div>
+  </div>
+  <!-- Vastuvõtja asukoha andmete kuvamine -->
+  <div id="ak-blokk">
+    <div class="blokk-pealkiri">Vastuvõtja asukoht</div>
+    <div class="ak-rida"><span>Laius</span><span id="ak-laius">—</span></div>
+    <div class="ak-rida"><span>Pikkus</span><span id="ak-pikkus">—</span></div>
+    <div class="ak-rida"><span>Suund</span><span id="ak-suund">—</span></div>
+  </div>
+  <!-- Nupud Suund1 ja Suund2 positsioneerimiste sisse ja välja lülitamiseks -->
+  <div id="toggle-blokk" style="padding:12px 16px;border-bottom:1px solid var(--border);flex-shrink:0;">
+    <div class="blokk-pealkiri" style="margin-bottom:8px">Kuvamine</div>
+    <div style="display:flex;gap:6px;">
+      <button id="toggle-s1" class="toggle-nupp active" onclick="toggleSilt('suund1')">SUUND1</button>
+      <button id="toggle-s2" class="toggle-nupp active" onclick="toggleSilt('suund2')">SUUND2</button>
+    </div>
+  </div>
+  <!-- Element kuhu ilmuvad tuvastatud saatjad -->
+  <div id="saatja-scroll">
+    <div class="blokk-pealkiri" style="margin-bottom:10px">Saatjad</div>
+    <div id="saatja-nimekiri"></div>
+  </div>
+</div>
+<!-- Kaardirakenduse element -->
+<div id="kaart"></div>
+
+<script>
+const WS_PORT      = 8765; // websocket-i port
+const OLEK_PIKKUS  = 50;   // Olekute järjekorra pikkus, peab kattuma serveri muutuja väärtusega
+const WS_URL       = `ws://${location.hostname}:${WS_PORT}`; // websocket-i URL
+
+// Kaardikihi väärtustamine kasutades OpenStreetMap kaardikihti
+const kaart = L.map('kaart', { zoomControl: true }).setView([59.437, 24.754], 13);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  attribution: '© OpenStreetMap', maxZoom: 19
+}).addTo(kaart);
+
+// Saatjate eristamiseks erinevad värvid
+const VARVIK = ['#00d4ff','#ff4060','#ffd600','#00e5a0','#bf60ff','#ff8c00'];
+const saatjaVarv = {};
+let varviIndeks = 0;
+function saatjaVärvus(hrl) {
+  if (!saatjaVarv[hrl]) saatjaVarv[hrl] = VARVIK[varviIndeks++ % VARVIK.length];
+  return saatjaVarv[hrl];
+}
+
+let akMarker = null; // Süsteemi asukoha markeri muutuja
+const triMarkerid = {}; // Positsioneerimise tulemuste markerite sõnastik
+let asukohtKeskel = false; // Muutuja kaardi vaate liigutamiseks süsteemi asukoha jälgimisel - True korral liigub kaart süsteemi asukoha vaatesse
+
+// Funktsioon süsteemi asukoha objekti loomiseks
+function akIkoon(suund) {
+  const s = suund ?? 0;
+  return L.divIcon({
+    html: `<div style="position:relative;width:18px;height:18px;background:#00e5a0;border:2px solid #fff;border-radius:50%;box-shadow:0 0 10px #00e5a0aa;">
+      <div style="position:absolute;left:50%;top:-10px;transform:translateX(-50%) rotate(${s}deg);transform-origin:50% 18px;width:0;height:0;border-left:4px solid transparent;border-right:4px solid transparent;border-bottom:10px solid #00e5a0;"></div>
+    </div>`,
+    iconSize: [18,18], iconAnchor: [9,9], className: ''
+  });
+}
+// Funktsioon saatjapõhise positsioneerimise tulemuse objekti loomiseks
+function triIkoon(hrl) {
+  const c = saatjaVärvus(hrl);
+  return L.divIcon({
+    html: `<div style="width:16px;height:16px;background:${c};border:2px solid #fff;border-radius:2px;transform:rotate(45deg);box-shadow:0 0 10px ${c}88;"></div>`,
+    iconSize: [16,16], iconAnchor: [8,8], className: ''
+  });
+}
+
+// Funktsioon asukoha markeri kuvamiseks kaardil ja paneeli tekstiväljade uuendamiseks
+function uuendaAsukoht(ak) {
+  if (!ak) return;
+  document.getElementById('ak-laius').textContent  = ak.laius?.toFixed(6)  ?? '—';
+  document.getElementById('ak-pikkus').textContent = ak.pikkus?.toFixed(6) ?? '—';
+  document.getElementById('ak-suund').textContent  = ak.suund != null ? ak.suund.toFixed(1) + '°' : '—';
+
+  const pos = [ak.laius, ak.pikkus];
+  if (!akMarker) {
+    akMarker = L.marker(pos, { icon: akIkoon(ak.suund), zIndexOffset: 1000 }).addTo(kaart);
+    kaart.setView(pos, 15);
+    asukohtKeskel = true;
+  } else {
+    akMarker.setLatLng(pos);
+    akMarker.setIcon(akIkoon(ak.suund));
+    if (asukohtKeskel) kaart.panTo(pos);
+  }
+}
+
+// Funktsioon mis tagastab positsioneerimisega seotud informatsiooni HTML sisuna
+function triPopupSisu(s, silt, t) {
+  const varv    = saatjaVärvus(s.hrl);
+  const sagedus = (s.hrl / 1e6).toFixed(3) + ' MHz';
+  const id      = `copy-${String(s.hrl).replace('.', '_')}_${silt}`;
+
+  return `<div class="popup-sisu">
+    <div class="popup-hrl" style="color:${varv}">${sagedus}</div>
+    <div class="popup-meta">${s.liigitus ?? ''} · ${silt}</div>
+    <div class="popup-coords-blokk">
+      <div class="popup-coords-rida"><span>Laius</span><span>${t.laius.toFixed(7)}</span></div>
+      <div class="popup-coords-rida"><span>Pikkus</span><span>${t.pikkus.toFixed(7)}</span></div>
+    </div>
+  </div>`;
+}
+
+// Funktsioon saatjate kuvamiseks vasakus paneelis ja positsioneerimise korral markeritena kaardil
+function uuendaSaatjad(saatjad) {
+  const nimekiri = document.getElementById('saatja-nimekiri');
+  nimekiri.innerHTML = '';
+
+  saatjad.forEach(s => {
+    const varv    = saatjaVärvus(s.hrl);
+    const sagedus = (s.hrl / 1e6).toFixed(3) + ' MHz';
+
+    const el = document.createElement('div');
+    el.className = 'saatja-kaart';
+    el.style.setProperty('--saatja-värvus', varv);
+
+    const triHTML = s.positsioneeritud
+      ? Object.entries(s.positsioneeritud).map(([silt, t]) => `
+          <div class="saatja-tri">
+            <span>◆ ${silt}</span>
+            ${t.laius.toFixed(5)}, ${t.pikkus.toFixed(5)}
+          </div>`).join('')
+      : '';
+
+    el.innerHTML = `
+      <div class="saatja-olekuid">${s.olekuid}/${OLEK_PIKKUS}</div>
+      <div class="saatja-hrl">${sagedus}</div>
+      <div class="saatja-meta">${s.liigitus ?? ''}</div>
+      ${s.viimane ? `<div class="saatja-stats">
+        SNR ${s.viimane.snr?.toFixed(1)} dB &nbsp;|&nbsp;
+        RX1 ${s.viimane.rx1_rssi?.toFixed(1)} dBm &nbsp;|&nbsp;
+        RX2 ${s.viimane.rx2_rssi?.toFixed(1)} dBm
+      </div>` : ''}
+      ${triHTML}
+    `;
+
+    el.onclick = () => {
+      asukohtKeskel = false;
+      if (s.positsioneeritud) {
+        const first = Object.values(s.positsioneeritud)[0];
+        kaart.setView([first.laius, first.pikkus], 15);
+        const firstSilt = Object.keys(s.positsioneeritud)[0];
+        const mk = triMarkerid[`${s.hrl}_${firstSilt}`];
+        if (mk) mk.openPopup();
+      }
+    };
+    nimekiri.appendChild(el);
+    if (s.positsioneeritud) {
+      Object.entries(s.positsioneeritud).forEach(([silt, t]) => {
+        const key = `${s.hrl}_${silt}`;
+        const pos = [t.laius, t.pikkus];
+        if (!triMarkerid[key]) {
+          triMarkerid[key] = L.marker(pos, { icon: triIkoon(s.hrl) })
+            .bindPopup(triPopupSisu(s, silt, t), { maxWidth: 260 });
+          if (siltNähtav[silt]) triMarkerid[key].addTo(kaart);
+        } else {
+          triMarkerid[key].setLatLng(pos);
+          triMarkerid[key].setPopupContent(triPopupSisu(s, silt, t));
+          if (siltNähtav[silt] && !kaart.hasLayer(triMarkerid[key]))
+            triMarkerid[key].addTo(kaart);
+        }
+      });
+    }
+  });
+}
+
+const siltNähtav = { suund1: true, suund2: true }; // Muutuja suund1 ja suund2 positsioneerimise tulemuste sisse/välja lülitamiseks
+
+// Funktsioon suund1 ja suund2 positsioneerimise tulemuste sisse/välja lülitamiseks
+function toggleSilt(silt) {
+  siltNähtav[silt] = !siltNähtav[silt];
+  const id = silt === 'suund1' ? 'toggle-s1' : 'toggle-s2';
+  document.getElementById(id).classList.toggle('active', siltNähtav[silt]);
+
+  Object.entries(triMarkerid).forEach(([key, marker]) => {
+    const keySilt = key.split('_').slice(1).join('_');
+    if (keySilt === silt) {
+      if (siltNähtav[silt]) marker.addTo(kaart);
+      else kaart.removeLayer(marker);
+    }
+  });
+}
+
+// Websocket ühenduse loomine
+function ühenda() {
+  const ws      = new WebSocket(WS_URL);
+  const statusEl  = document.getElementById('ws-status');
+  const statusTxt = statusEl.querySelector('span');
+
+  ws.onopen = () => {
+    statusEl.className    = 'ws-status ws-ok';
+    statusTxt.textContent = 'Ühendatud';
+  };
+  ws.onmessage = e => {
+    const data = JSON.parse(e.data);
+    if (data.asukoht) uuendaAsukoht(data.asukoht);
+    uuendaSaatjad(data.saatjad ?? []);
+  };
+  ws.onclose = () => {
+    statusEl.className    = 'ws-status ws-err';
+    statusTxt.textContent = 'Ühendus katkes...';
+    setTimeout(ühenda, 2000);
+  };
+  ws.onerror = () => ws.close();
+}
+
+ühenda();
+</script>
+</body>
+</html>
